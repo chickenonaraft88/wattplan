@@ -18,7 +18,7 @@ everyone else.
 | Language | Python | The solver does the heavy work in C++. HA is Python, and plugins should be easy to write. A measured hot spot can move to Rust (PyO3) later. |
 | Repo | Monorepo: core package, HA integration, later the standalone service | The contract, assets and executors change together early on. HACS allows one integration per repo, so executors and assets are built into the one integration and chosen during setup. |
 | HA coupling | The core has no HA imports; `custom_components/wattplan` is a thin layer that requires the PyPI release of the same version | HA without being tied to it. A standalone service (command line, MQTT, REST) can wrap the same core. |
-| Reference executor | Solis | The user's inverter. A good test of the contract, because Solis is driven by a small number of timed charge and discharge windows. |
+| Reference executor | Solis, through wills106's SolaX Modbus HA integration | The user's inverter. A good test of the contract, because Solis is driven by a small number of timed charge and discharge windows. |
 | Tariffs | Octopus, through BottlecapDave's HA integration | The user's supplier. |
 
 Checked on 2026-12-12: `highspy` 1.16.1 has musllinux wheels for x86-64 and
