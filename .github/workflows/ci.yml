@@ -12,6 +12,7 @@ jobs:
       # actions/checkout can't fetch from a SHA-256 repository, so use git.
       - name: Check out
         run: |
+          git config --global --add safe.directory "$PWD"
           git init -q --object-format=sha256 .
           git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
@@ -30,6 +31,7 @@ jobs:
       # actions/checkout can't fetch from a SHA-256 repository, so use git.
       - name: Check out
         run: |
+          git config --global --add safe.directory "$PWD"
           git init -q --object-format=sha256 .
           git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
