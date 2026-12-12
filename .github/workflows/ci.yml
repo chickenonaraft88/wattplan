@@ -57,4 +57,4 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv venv --python 3.14
       - run: uv pip install pytest-homeassistant-custom-component .
-      - run: uv run --no-project python -m pytest tests_ha -o asyncio_mode=auto
+      - run: .venv/bin/python -m pytest tests_ha -o asyncio_mode=auto
