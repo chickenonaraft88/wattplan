@@ -18,7 +18,7 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/chickenonaraft88/wattplan/issues",
   "requirements": [
-    "wattplan==0.1.0"
+    "highspy>=1.16.1"
   ],
   "version": "0.1.0"
 }

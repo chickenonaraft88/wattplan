@@ -21,6 +21,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from . import _bundle  # noqa: F401  # first: makes the bundled package importable
 from .const import CONF_CAPACITY_KWH, CONF_SOLAX_ENTRY, CONTROL_INTERVAL, DOMAIN, PLAN_MAX_AGE
 from .coordinator import WattplanCoordinator
 from .solax_modbus_solis import SolisBridge

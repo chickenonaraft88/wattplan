@@ -17,7 +17,7 @@ everyone else.
 | Optimiser | Linear program (mixed-integer where needed), solved with HiGHS | Battery, solar, EV, heat pump and hot water are all coming. With dynamic programming the state space multiplies with each storage asset; with an LP the problem grows roughly in proportion. |
 | Language | Python | The solver does the heavy work in C++. HA is Python, and plugins should be easy to write. A measured hot spot can move to Rust (PyO3) later. |
 | Repo | Monorepo: core package, HA integration, later the standalone service | The contract, assets and executors change together early on. HACS allows one integration per repo, so executors and assets are built into the one integration and chosen during setup. |
-| HA coupling | The core has no HA imports; `custom_components/wattplan` is a thin layer that requires the PyPI release of the same version | HA without being tied to it. A standalone service (command line, MQTT, REST) can wrap the same core. |
+| HA coupling | The core has no HA imports; `custom_components/wattplan` is a thin layer. HACS release zips bundle the core package inside the integration (`lib/wattplan`), so only `highspy` comes from PyPI | HA without being tied to it. Bundling means no PyPI release is needed yet; entry-point plugins only work once the core is installed as a package. A standalone service (command line, MQTT, REST) can wrap the same core. |
 | Reference executor | Solis, through wills106's SolaX Modbus HA integration, with features detected at runtime rather than hard-coded | The user's inverter (older firmware, with one update button). A good test of the contract, because Solis is driven by a small number of timed charge and discharge windows. |
 | Tariffs | Octopus, through BottlecapDave's HA integration | The user's supplier. |
 
@@ -115,14 +115,22 @@ One integration (`custom_components/wattplan`), set up from the UI:
   old (planning keeps failing) clears every window and leaves
   the inverter in self-use. A crash can't do that: see the fail-safe note.
 
+**Releases:** pushing a tag `vX.Y.Z` runs the release workflow, which
+checks the tag matches the versions in `pyproject.toml` and `manifest.json`,
+builds `wattplan.zip` (`scripts/bundle.py`) and attaches it to a GitHub
+release. HACS installs that zip. CI also checks that the bundle imports in
+the Home Assistant image with only `highspy` installed.
+
+**Dummy executor** (`wattplan.executors.dummy`, core only): controls nothing
+and reads nothing; it describes what a real executor would do now from the
+plan alone. For debugging. It may grow into a simulator later.
+
 The HA tests (`tests_ha`) run the integration in Home Assistant's test
 harness against fake SolaX Modbus, Octopus Energy and meter entities.
 
 ## Next
 
-1. **Install path.** The integration requires the `wattplan` package, which
-   isn't on PyPI yet, so HACS installs can't fetch it. Publish it, with a
-   release workflow that keeps the package and integration versions in step.
+1. **Install** v0.1.0 through HACS as a custom repository.
 2. **First run on the user's inverter**, control off: check entity
    detection and the plan, then turn control on. Confirm that HOLD (a 0 A
    timed charge window) stops discharge.

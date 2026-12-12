@@ -35,6 +35,10 @@ jobs:
           git init -q --object-format=sha256 .
           git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
+      # The HACS zip must work with only the manifest's requirements, so
+      # check it before the package itself is installed.
+      - run: pip install "highspy>=1.16.1"
+      - run: python scripts/bundle.py && sh scripts/check_bundle.sh
       - run: pip install . pytest
       - run: python -m pytest
 
