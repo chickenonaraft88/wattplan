@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "highspy>=1.16.1",
+    "tzdata>=2026.6 ; sys_platform == 'win32'",
 ]
 
 [build-system]
@@ -25,6 +26,9 @@ battery = "wattplan.assets.battery:Battery"
 grid = "wattplan.assets.grid:Grid"
 load = "wattplan.assets.fixed:Load"
 solar = "wattplan.assets.fixed:Solar"
+
+[project.entry-points."wattplan.executors"]
+solis = "wattplan.executors.solis"
 
 [tool.ruff]
 line-length = 100

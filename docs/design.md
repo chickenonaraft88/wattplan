@@ -57,13 +57,19 @@ Third-party assets and executors register through the `wattplan.assets` and
 length and number of slots, the cost, and one `AssetPlan` for each asset.
 Each `AssetPlan` maps quantity names to one value per slot:
 
-- battery: `charge_kwh`, `discharge_kwh`, `soc_kwh` (end of slot)
+- battery: `charge_kwh`, `discharge_kwh`, `start_soc_kwh`, `soc_kwh` (end of slot)
 - grid: `import_kwh`, `export_kwh`
 - load: `use_kwh`
 - solar: `generate_kwh`
 
 `CONTRACT_VERSION` changes with the contract: the minor number for additions,
 the major for anything an existing executor could misread.
+
+`battery_actions(plan)` turns a battery's flows into a mode for each slot,
+from how they compare with the home's solar surplus or shortfall:
+`charge` (from the grid), `export`, `hold` (idle through a shortfall) or
+`self_use`. Each comes with a target charge for the end of the slot and a
+floor. Every executor needs this step, so it lives in the contract.
 
 Executors see only the published plan, never the model. Built-in executors
 follow the same rule, which proves the contract is enough for everyone else.
@@ -72,9 +78,15 @@ by the planner yet.
 
 ## Next
 
-1. **Solis executor.** Turn a plan into Solis timed windows, and decide what
-   `Capabilities` must express (a window limit, whether it can force export)
-   and whether the plan needs a per-slot battery mode.
+1. **Solis executor: the decision half is done** (`wattplan.executors.solis`).
+   It targets firmware without a timed-charge target (not FB00). It keeps one
+   timed window covering the current slot, sets the current from the planned
+   power, and stops once the target charge is reached, as Predbat does. It is
+   meant to be called every minute or so with the live charge. Still to do:
+   the HA half that writes the SolaX Modbus entities (window numbers, then
+   the "Update Charge/Discharge Times" button, the currents, and the storage
+   mode), and testing on hardware. HOLD is a 0 A timed charge window, which
+   is not yet verified.
 2. **HA integration.** A setup screen (battery, tariff and inverter entities),
    re-planning on a timer from the live state of charge, and the plan
    published as entities and an event.

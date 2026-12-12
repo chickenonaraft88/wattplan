@@ -64,12 +64,14 @@ class Battery:
         model.cost(-(self._stored[slots - 1] - self.soc_kwh) * end_value)
 
     def read(self, model: Model) -> AssetPlan:
+        stored = model.values(self._stored)
         return AssetPlan(
             self.name,
             self.kind,
             {
                 "charge_kwh": model.values(self._charge),
                 "discharge_kwh": model.values(self._discharge),
-                "soc_kwh": model.values(self._stored),
+                "start_soc_kwh": [self.soc_kwh, *stored[:-1]],
+                "soc_kwh": stored,
             },
         )
