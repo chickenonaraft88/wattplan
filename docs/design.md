@@ -84,33 +84,51 @@ follow the same rule, which proves the contract is enough for everyone else.
 Executors declare `Capabilities`, so plans stay achievable. These aren't used
 by the planner yet.
 
+## Naming
+
+Code that reads or drives another integration is named after that
+integration's Home Assistant domain, so it's clear what it depends on:
+`executors/solax_modbus_solis` (SolaX Modbus, Solis plugin),
+`sources/octopus_energy`, `sources/solcast_solar`. Code that depends on no
+particular integration, such as `forecast.load`, is named for what it does.
+
+## The Home Assistant integration
+
+One integration (`custom_components/wattplan`), set up from the UI:
+
+- **Inputs:** the SolaX Modbus hub, battery capacity, reserve and wear cost,
+  Octopus Energy rate events for import (and optionally export), a cumulative
+  home energy meter, and optionally Solcast forecast sensors.
+- **Planning** runs every 5 minutes from the live state of charge. The
+  horizon runs to the last published import rate, at least 24 hours (unknown
+  slots repeat the previous day's price) and at most 48. Charge and discharge
+  power come from the battery's live current limits. The reserve is the
+  inverter's own minimum charge setting where it has one.
+- **Load forecast:** the same slot averaged over the previous 7 days, from
+  the meter's 5-minute statistics. Needs at least a day of history.
+- **Published:** a Battery action sensor (with the executor's last reason)
+  and a Planned cost sensor carrying the plan per slot.
+- **Control** is a switch, off until the user turns it on, so a new install
+  only plans. While on, the executor runs every minute and writes only what
+  has changed; an update button is pressed only when its window changed.
+  Turning it off, unloading, HA stopping, or a plan more than 30 minutes
+  old (planning keeps failing) clears every window and leaves
+  the inverter in self-use. A crash can't do that: see the fail-safe note.
+
+The HA tests (`tests_ha`) run the integration in Home Assistant's test
+harness against fake SolaX Modbus, Octopus Energy and meter entities.
+
 ## Next
 
-1. **Solis executor: the part without HA code is done** (`wattplan.executors.solax_modbus_solis`).
-   - Nothing about a particular inverter is hard-coded. Firmware features are
-     detected from which SolaX Modbus keys exist (every entity's unique id is
-     `{hub}_{key}`, so renamed entities still match): the number of windows,
-     one update button or separate ones, enable switches, and a target charge.
-     Battery voltage and current limits are read live from the inverter.
-     Configuration is optional caps only.
-   - It keeps timed window 1 covering the current slot at the planned current,
-     clears every other window, and stops at the target itself, which firmware
-     other than FB00 can't do. Where the inverter has a target (FB00), that is
-     set too.
-   - It never uses force charge or discharge, which stay on if HA stops. A
-     window ends with its slot. Solis windows repeat daily, though, so the last
-     one set recurs at the same time each day until cleared.
-   - HOLD is a 0 A timed charge window. The user believes this works on Solis;
-     still to be confirmed on hardware.
-   - Still to do: the HA half. It finds the entities by key in the entity
-     registry, reads the live state, calls `decide` every minute or so, and
-     applies `writes`, skipping anything already set.
-2. **HA integration.** A setup screen (battery, tariff and inverter entities),
-   re-planning on a timer from the live state of charge, and the plan
-   published as entities and an event.
-3. **Default load forecast.** The average of the same slot over the previous
-   7 days, from recorder history.
-4. **Replay harness.** Score plans against the hindsight optimum on a year of
+1. **Install path.** The integration requires the `wattplan` package, which
+   isn't on PyPI yet, so HACS installs can't fetch it. Publish it, with a
+   release workflow that keeps the package and integration versions in step.
+2. **First run on the user's inverter**, control off: check entity
+   detection and the plan, then turn control on. Confirm that HOLD (a 0 A
+   timed charge window) stops discharge.
+3. **Replay harness.** Score plans against the hindsight optimum on a year of
    history.
+4. Options flow, so settings can change without re-adding; a tie-break that
+   prefers later charging, for steadier plans.
 5. Later: power-dependent efficiency as straight segments, EV, hot water,
    heat pump.

@@ -1,11 +1,24 @@
 {
   "domain": "wattplan",
   "name": "wattplan",
-  "codeowners": ["@chickenonaraft88"],
+  "after_dependencies": [
+    "solax_modbus",
+    "octopus_energy",
+    "solcast_solar"
+  ],
+  "codeowners": [
+    "@chickenonaraft88"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "recorder"
+  ],
   "documentation": "https://github.com/chickenonaraft88/wattplan",
-  "issue_tracker": "https://github.com/chickenonaraft88/wattplan/issues",
   "integration_type": "service",
   "iot_class": "calculated",
-  "requirements": ["wattplan==0.1.0"],
+  "issue_tracker": "https://github.com/chickenonaraft88/wattplan/issues",
+  "requirements": [
+    "wattplan==0.1.0"
+  ],
   "version": "0.1.0"
 }

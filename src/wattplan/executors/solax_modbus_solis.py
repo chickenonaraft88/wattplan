@@ -140,7 +140,7 @@ def decide(plan: Plan, now: datetime, state: SolisState, config: SolisConfig) ->
     """The settings the inverter should have at ``now``."""
     slot = plan.slot_at(now)
     if slot is None:
-        return _self_use("No plan covers now")
+        return self_use("No plan covers now")
     action = battery_actions(plan, config.battery)[slot]
     window = _window(action, ZoneInfo(config.timezone))
     target, margin, soc = action.target_soc_kwh, config.margin_kwh, state.soc_kwh
@@ -183,7 +183,7 @@ def decide(plan: Plan, now: datetime, state: SolisState, config: SolisConfig) ->
     start_soc = plan.asset(config.battery).series["start_soc_kwh"][slot]
     if action.floor_soc_kwh < start_soc and soc <= action.floor_soc_kwh:
         return _hold(window, f"Keep {action.floor_soc_kwh:.1f} kWh for later")
-    return _self_use("Self-use")
+    return self_use("Self-use")
 
 
 def writes(settings: SolisSettings, features: SolisFeatures) -> list[Write]:
@@ -348,7 +348,8 @@ def _hold(window: tuple[time, time], reason: str) -> SolisSettings:
     return _settings(charge=window, charge_a=0.0, reason=reason)
 
 
-def _self_use(reason: str) -> SolisSettings:
+def self_use(reason: str) -> SolisSettings:
+    """Self-use with every window cleared: what to leave behind when stopping."""
     return _settings(reason=reason)
 
 
@@ -361,5 +362,6 @@ __all__ = [
     "decide",
     "entity_keys",
     "pending",
+    "self_use",
     "writes",
 ]

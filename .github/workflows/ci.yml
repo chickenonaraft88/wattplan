@@ -37,3 +37,20 @@ jobs:
           git checkout -q FETCH_HEAD
       - run: pip install . pytest
       - run: python -m pytest
+
+  # The integration itself, set up inside Home Assistant's test harness
+  # against fake SolaX Modbus, Octopus Energy and meter entities.
+  home-assistant-integration:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout can't fetch from a SHA-256 repository, so use git.
+      - name: Check out
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: astral-sh/setup-uv@v7
+      - run: uv venv --python 3.14
+      - run: uv pip install pytest-homeassistant-custom-component .
+      - run: uv run --no-project python -m pytest tests_ha -o asyncio_mode=auto

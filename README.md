@@ -9,7 +9,10 @@ inverter: separate **executors** carry the plan out, through a documented
 plan format.
 
 > **Status:** early. The planning core works for battery, solar and grid. The
-> Home Assistant integration and the Solis executor are not built yet.
+> Home Assistant integration plans from Octopus Energy rates, Solcast and
+> your home's energy history, and can drive a Solis inverter through SolaX
+> Modbus. It has not run on real hardware yet, and the package isn't on PyPI,
+> so it can't be installed through HACS yet.
 
 ## Using the core
 

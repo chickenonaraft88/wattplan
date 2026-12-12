@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up wattplan",
+        "description": "wattplan plans your battery against your tariff. It starts planning straight away; it only drives the inverter once you turn on its Control switch.",
+        "data": {
+          "solax_modbus_entry": "Inverter (SolaX Modbus)",
+          "battery_capacity_kwh": "Battery capacity",
+          "battery_reserve_pct": "Battery reserve",
+          "battery_wear_cost_p": "Battery wear cost",
+          "import_rates": "Import rates (Octopus Energy)",
+          "export_rates": "Export rates (Octopus Energy)",
+          "load_energy": "Home energy use meter",
+          "solar_forecast": "Solar forecast (Solcast)"
+        },
+        "data_description": {
+          "solax_modbus_entry": "The SolaX Modbus hub for your Solis inverter. Its features are detected from its entities.",
+          "battery_capacity_kwh": "Usable capacity.",
+          "battery_reserve_pct": "Never planned below this. The inverter's own minimum charge setting is used instead where it has one.",
+          "battery_wear_cost_p": "Cost per kWh discharged, so the battery isn't cycled for tiny savings.",
+          "import_rates": "The current day and next day rates events, and the previous day's if you like.",
+          "export_rates": "The same for export. Leave empty if you're not paid for export.",
+          "load_energy": "A cumulative meter of everything the home uses, such as the inverter's house load total. Needs a day of history.",
+          "solar_forecast": "Forecast today and tomorrow sensors. Leave empty without solar."
+        }
+      }
+    },
+    "error": {
+      "no_timed_charge": "This SolaX Modbus hub has no timed charge controls, so wattplan can't drive it."
+    },
+    "abort": {
+      "already_configured": "wattplan is already set up for this inverter."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_action": {
+        "name": "Battery action",
+        "state": {
+          "self_use": "Self-use",
+          "charge": "Charge",
+          "export": "Export",
+          "hold": "Hold"
+        }
+      },
+      "planned_cost": {
+        "name": "Planned cost"
+      }
+    },
+    "switch": {
+      "control": {
+        "name": "Control"
+      }
+    }
+  }
+}
