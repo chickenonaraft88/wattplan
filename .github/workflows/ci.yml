@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  # The package must install and plan inside Home Assistant's own image
+  # (Alpine, musl, HA's Python), or HACS installs would fail.
+  home-assistant-image:
+    runs-on: ubuntu-latest
+    container: ghcr.io/home-assistant/home-assistant:stable
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install . pytest
+      - run: python -m pytest

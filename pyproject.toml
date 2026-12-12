@@ -1,0 +1,36 @@
+[project]
+name = "wattplan"
+version = "0.1.0"
+description = "Plans home energy (battery, solar, EV, heat) and leaves control to executors"
+authors = [
+    { name = "Sandbox6168", email = "2820492+Sandbox6168@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "highspy>=1.16.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[project.entry-points."wattplan.assets"]
+battery = "wattplan.assets.battery:Battery"
+grid = "wattplan.assets.grid:Grid"
+load = "wattplan.assets.fixed:Load"
+solar = "wattplan.assets.fixed:Solar"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

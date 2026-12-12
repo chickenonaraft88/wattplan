@@ -1,0 +1,11 @@
+{
+  "domain": "wattplan",
+  "name": "wattplan",
+  "codeowners": ["@chickenonaraft88"],
+  "documentation": "https://github.com/chickenonaraft88/wattplan",
+  "issue_tracker": "https://github.com/chickenonaraft88/wattplan/issues",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": ["wattplan==0.1.0"],
+  "version": "0.1.0"
+}
