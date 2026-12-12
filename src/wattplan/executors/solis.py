@@ -1,27 +1,37 @@
-"""Decide what a Solis hybrid inverter should be set to, from a plan.
+"""Drive a Solis hybrid inverter through wills106's SolaX Modbus integration.
 
-This is the pure half of the Solis executor: given the plan, the time and the
-battery's live charge, it returns the settings the inverter should have now.
-Writing them (through wills106's SolaX Modbus integration in Home Assistant)
-is the integration's job. Call ``decide`` every minute or so and write only
-what changed.
+This is the half of the Solis executor with no Home Assistant code:
 
-It targets Solis firmware without a timed-charge target (anything but FB00).
-That firmware runs a timed window at a set current until the window ends, so
-the executor keeps one window covering the current slot and stops it itself
-once the plan's target charge is reached.
+1. ``SolisFeatures.detect`` works out what this inverter supports from the
+   SolaX Modbus entity keys that exist (each entity's unique id ends in its key).
+2. ``decide`` takes the plan, the time and the live state and returns the
+   settings the inverter should have now.
+3. ``writes`` turns those settings into writes, keyed by SolaX Modbus key.
 
-Not yet tested on hardware:
-- HOLD is a timed charge window at 0 A, which should stop the battery
-  discharging while the home runs from the grid.
-- The storage mode written is "Self-Use", which allows timed windows and grid
-  charging.
+The HA integration only maps keys to entities, skips writes that would change
+nothing, and calls ``decide`` every minute or so.
+
+The executor keeps timed window 1 covering the current slot and clears every
+other window. Firmware without a timed-charge target (anything but FB00) runs
+a window at a set current until it ends, so the executor stops it itself once
+the plan's target charge is reached, much as Predbat does. Where the inverter
+has a target (FB00), that is set too, so it also stops by itself.
+
+Fail-safe: nothing here latches. If Home Assistant stops, the window ends with
+its slot and the inverter goes back to self-use. Solis windows repeat daily,
+though, so the last window set will recur at the same time each day until
+something clears it.
+
+Not yet tested on hardware: hold is a timed charge window at 0 A, which should
+stop the battery discharging while the home runs from the grid.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, time
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from ..contract import BatteryAction, BatteryMode, Plan, battery_actions
@@ -29,25 +39,78 @@ from .base import Capabilities
 
 SELF_USE_MODE = "Self-Use"
 NO_WINDOW = (time(0, 0), time(0, 0))
+MAX_WINDOWS = 6  # FB00 has six of each; older firmware three
+
+
+@dataclass(frozen=True)
+class SolisFeatures:
+    """What this inverter's SolaX Modbus entities let the executor do."""
+
+    charge_windows: int
+    discharge_windows: int
+    separate_update_buttons: bool  # FB00: one button for charge, one for discharge
+    window_enable_switches: bool  # FB00: each window has an enable switch
+    target_soc: bool  # FB00: a window can stop at a charge level by itself
+
+    @classmethod
+    def detect(cls, keys: Collection[str]) -> SolisFeatures:
+        """Work out the features from the SolaX Modbus keys that exist."""
+        keys = set(keys)
+        if "timed_charge_current" not in keys or "timed_charge_start_hours" not in keys:
+            raise ValueError("These SolaX Modbus entities have no timed charge controls")
+
+        def count(prefix: str) -> int:
+            names = [f"{prefix}_start_hours"] + [
+                f"{prefix}_start_hours_{n}" for n in range(2, MAX_WINDOWS + 1)
+            ]
+            return sum(1 for name in names if name in keys)
+
+        return cls(
+            charge_windows=count("timed_charge"),
+            discharge_windows=count("timed_discharge"),
+            separate_update_buttons="update_charge_times" in keys,
+            window_enable_switches="timed_charge_slot_1_enable" in keys,
+            target_soc="timed_charge_soc" in keys,
+        )
+
+    def capabilities(self) -> Capabilities:
+        return Capabilities(
+            can_force_charge=True,
+            can_force_export=self.discharge_windows > 0,
+            can_hold=True,
+            max_charge_windows=self.charge_windows,
+            max_discharge_windows=self.discharge_windows,
+        )
+
+
+@dataclass(frozen=True)
+class SolisState:
+    """The live readings ``decide`` needs, from the inverter's sensors."""
+
+    soc_kwh: float
+    capacity_kwh: float
+    battery_voltage: float  # sensor key battery_voltage
+    charge_limit_a: float  # the battery's own limit: bms_battery_charge_limit
+    discharge_limit_a: float  # bms_battery_discharge_limit
 
 
 @dataclass(frozen=True)
 class SolisConfig:
-    """The inverter and battery facts the executor needs."""
+    """Optional settings. Everything else is detected or read live."""
 
-    battery_voltage: float  # nominal; turns kW into the amps Solis is set in
-    max_charge_current_a: float
-    max_discharge_current_a: float
-    timezone: str = "Europe/London"  # the inverter's clock
+    timezone: str = "Europe/London"  # the inverter's clock; HA passes its own
     battery: str = "battery"  # the battery asset's name in the plan
     margin_kwh: float = 0.1  # how close to a target counts as reaching it
+    max_charge_a: float | None = None  # a lower cap than the battery's own
+    max_discharge_a: float | None = None
 
 
 @dataclass(frozen=True)
 class SolisSettings:
-    """Everything the executor sets on the inverter.
+    """What the executor wants window 1 and the storage mode to be.
 
-    Windows are in the inverter's local time. A window of 00:00–00:00 is off.
+    Windows are in the inverter's local time. A window of 00:00-00:00 is off.
+    Target charge levels are percentages, used only where the inverter has them.
     """
 
     storage_mode: str
@@ -55,39 +118,56 @@ class SolisSettings:
     discharge_window: tuple[time, time]
     charge_current_a: float
     discharge_current_a: float
+    charge_target_pct: int
+    discharge_target_pct: int
     reason: str
 
 
-CAPABILITIES = Capabilities(
-    can_force_charge=True,
-    can_force_export=True,
-    can_hold=True,
-    max_charge_windows=3,
-    max_discharge_windows=3,
-)
+@dataclass(frozen=True)
+class Write:
+    """One change to make, by SolaX Modbus key. Buttons are pressed in order."""
+
+    platform: Literal["number", "select", "switch", "button"]
+    key: str
+    value: float | str | bool | None = None
 
 
-def decide(plan: Plan, now: datetime, soc_kwh: float, config: SolisConfig) -> SolisSettings:
+def decide(plan: Plan, now: datetime, state: SolisState, config: SolisConfig) -> SolisSettings:
     """The settings the inverter should have at ``now``."""
     slot = plan.slot_at(now)
     if slot is None:
         return _self_use("No plan covers now")
     action = battery_actions(plan, config.battery)[slot]
-    zone = ZoneInfo(config.timezone)
-    window = _window(action, zone)
-    target, margin = action.target_soc_kwh, config.margin_kwh
+    window = _window(action, ZoneInfo(config.timezone))
+    target, margin, soc = action.target_soc_kwh, config.margin_kwh, state.soc_kwh
+    target_pct = _pct(target, state.capacity_kwh)
 
     if action.mode is BatteryMode.CHARGE:
-        if soc_kwh < target - margin:
-            amps = _amps(action.power_kw, config, config.max_charge_current_a)
-            return _settings(charge=window, charge_a=amps, reason=f"Charge to {target:.1f} kWh")
+        if soc < target - margin:
+            amps = _amps(
+                action.power_kw, state.battery_voltage, state.charge_limit_a, config.max_charge_a
+            )
+            return _settings(
+                charge=window,
+                charge_a=amps,
+                charge_pct=target_pct,
+                reason=f"Charge to {target:.1f} kWh",
+            )
         return _hold(window, f"Reached the charge target of {target:.1f} kWh")
 
     if action.mode is BatteryMode.EXPORT:
-        if soc_kwh > target + margin:
-            amps = _amps(action.power_kw, config, config.max_discharge_current_a)
+        if soc > target + margin:
+            amps = _amps(
+                action.power_kw,
+                state.battery_voltage,
+                state.discharge_limit_a,
+                config.max_discharge_a,
+            )
             return _settings(
-                discharge=window, discharge_a=amps, reason=f"Export down to {target:.1f} kWh"
+                discharge=window,
+                discharge_a=amps,
+                discharge_pct=target_pct,
+                reason=f"Export down to {target:.1f} kWh",
             )
         return _hold(window, f"Reached the export target of {target:.1f} kWh")
 
@@ -96,10 +176,63 @@ def decide(plan: Plan, now: datetime, soc_kwh: float, config: SolisConfig) -> So
 
     # Self-use. Where the plan covers only part of the home from the battery,
     # stop once the planned share is used, and keep the rest for later.
-    discharging = action.floor_soc_kwh < plan.asset(config.battery).series["start_soc_kwh"][slot]
-    if discharging and soc_kwh <= action.floor_soc_kwh:
+    start_soc = plan.asset(config.battery).series["start_soc_kwh"][slot]
+    if action.floor_soc_kwh < start_soc and soc <= action.floor_soc_kwh:
         return _hold(window, f"Keep {action.floor_soc_kwh:.1f} kWh for later")
     return _self_use("Self-use")
+
+
+def writes(settings: SolisSettings, features: SolisFeatures) -> list[Write]:
+    """The writes that put these settings on the inverter.
+
+    Window times are held in Home Assistant until an update button sends
+    them, so the numbers come before the buttons. Every window but the first
+    is cleared, so old schedules can't interfere.
+    """
+    out: list[Write] = [Write("select", "energy_storage_control_switch", settings.storage_mode)]
+    for kind, window, current, pct, count in (
+        (
+            "charge",
+            settings.charge_window,
+            settings.charge_current_a,
+            settings.charge_target_pct,
+            features.charge_windows,
+        ),
+        (
+            "discharge",
+            settings.discharge_window,
+            settings.discharge_current_a,
+            settings.discharge_target_pct,
+            features.discharge_windows,
+        ),
+    ):
+        out.append(Write("number", f"timed_{kind}_current", current))
+        if features.target_soc:
+            out.append(Write("number", f"timed_{kind}_soc", pct))
+        for n in range(1, count + 1):
+            start, end = window if n == 1 else NO_WINDOW
+            suffix = "" if n == 1 else f"_{n}"
+            out += [
+                Write("number", f"timed_{kind}_start_hours{suffix}", start.hour),
+                Write("number", f"timed_{kind}_start_minutes{suffix}", start.minute),
+                Write("number", f"timed_{kind}_end_hours{suffix}", end.hour),
+                Write("number", f"timed_{kind}_end_minutes{suffix}", end.minute),
+            ]
+            if features.window_enable_switches:
+                on = n == 1 and window != NO_WINDOW
+                out.append(Write("switch", f"timed_{kind}_slot_{n}_enable", on))
+        if features.separate_update_buttons:
+            out += [
+                Write("button", f"update_{kind}_times" + ("" if n == 1 else f"_{n}"))
+                for n in range(1, count + 1)
+            ]
+    if not features.separate_update_buttons:
+        windows = max(features.charge_windows, features.discharge_windows)
+        out += [
+            Write("button", "update_charge_discharge_times" + ("" if n == 1 else f"_{n}"))
+            for n in range(1, windows + 1)
+        ]
+    return out
 
 
 def _window(action: BatteryAction, zone: ZoneInfo) -> tuple[time, time]:
@@ -113,8 +246,14 @@ def _window(action: BatteryAction, zone: ZoneInfo) -> tuple[time, time]:
     return start.time().replace(second=0, microsecond=0), end_time
 
 
-def _amps(power_kw: float, config: SolisConfig, limit: float) -> float:
-    return round(min(power_kw * 1000 / config.battery_voltage, limit), 1)
+def _amps(power_kw: float, voltage: float, battery_limit: float, cap: float | None) -> float:
+    limit = battery_limit if cap is None else min(battery_limit, cap)
+    return round(min(power_kw * 1000 / voltage, limit), 1)
+
+
+def _pct(kwh: float, capacity_kwh: float) -> int:
+    """A charge level as the whole percentage Solis takes, kept within its 10-100% range."""
+    return max(10, min(100, round(100 * kwh / capacity_kwh)))
 
 
 def _settings(
@@ -124,8 +263,12 @@ def _settings(
     discharge: tuple[time, time] = NO_WINDOW,
     charge_a: float = 0.0,
     discharge_a: float = 0.0,
+    charge_pct: int = 100,
+    discharge_pct: int = 10,
 ) -> SolisSettings:
-    return SolisSettings(SELF_USE_MODE, charge, discharge, charge_a, discharge_a, reason)
+    return SolisSettings(
+        SELF_USE_MODE, charge, discharge, charge_a, discharge_a, charge_pct, discharge_pct, reason
+    )
 
 
 def _hold(window: tuple[time, time], reason: str) -> SolisSettings:
@@ -136,4 +279,12 @@ def _self_use(reason: str) -> SolisSettings:
     return _settings(reason=reason)
 
 
-__all__ = ["CAPABILITIES", "SolisConfig", "SolisSettings", "decide"]
+__all__ = [
+    "SolisConfig",
+    "SolisFeatures",
+    "SolisSettings",
+    "SolisState",
+    "Write",
+    "decide",
+    "writes",
+]
