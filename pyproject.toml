@@ -28,7 +28,7 @@ load = "wattplan.assets.fixed:Load"
 solar = "wattplan.assets.fixed:Solar"
 
 [project.entry-points."wattplan.executors"]
-solis = "wattplan.executors.solis"
+solax_modbus_solis = "wattplan.executors.solax_modbus_solis"
 
 [tool.ruff]
 line-length = 100

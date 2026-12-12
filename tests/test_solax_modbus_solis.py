@@ -5,13 +5,15 @@ import pytest
 from wattplan import Horizon, plan
 from wattplan.assets import Battery, Grid, Load, Solar
 from wattplan.contract import AssetPlan, BatteryMode, Plan, battery_actions
-from wattplan.executors.solis import (
+from wattplan.executors.solax_modbus_solis import (
     NO_WINDOW,
     SolisConfig,
     SolisFeatures,
     SolisState,
     Write,
     decide,
+    entity_keys,
+    pending,
     writes,
 )
 
@@ -256,3 +258,39 @@ def test_fb00_also_sets_targets_and_enable_switches():
     buttons = [w.key for w in out if w.platform == "button"]
     assert "update_charge_times" in buttons and "update_discharge_times_6" in buttons
     assert "update_charge_discharge_times" not in buttons
+
+
+def test_entity_keys_strip_the_hub_name_whatever_the_entity_is_called():
+    keys = entity_keys(
+        ["Solis_timed_charge_current", "Solis.battery_soc", "Other_battery_soc"], "Solis"
+    )
+    assert keys == {
+        "timed_charge_current": "Solis_timed_charge_current",
+        "battery_soc": "Solis.battery_soc",
+    }
+
+
+def test_pending_skips_values_already_set_and_presses_only_changed_windows():
+    wanted = writes(charge_settings(), SolisFeatures.detect(OLD_KEYS))
+    current = {w.key: w.value for w in wanted if w.platform != "button"}
+    assert pending(wanted, current) == []
+
+    current["timed_charge_current"] = "0.0"  # states arrive as strings
+    current["timed_discharge_end_minutes_2"] = 15
+    out = pending(wanted, current)
+    assert [w.key for w in out] == [
+        "timed_charge_current",
+        "timed_discharge_end_minutes_2",
+        "update_charge_discharge_times_2",  # the current goes straight to the inverter
+    ]
+    assert pending(wanted, current, force=True) == wanted
+
+
+def test_pending_treats_unknown_values_as_changed():
+    wanted = writes(charge_settings(), SolisFeatures.detect(FB00_KEYS))
+    current = {w.key: w.value for w in wanted if w.platform != "button"}
+    current["timed_charge_start_hours"] = None
+    assert [w.key for w in pending(wanted, current)] == [
+        "timed_charge_start_hours",
+        "update_charge_times",
+    ]

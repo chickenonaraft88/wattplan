@@ -86,7 +86,7 @@ by the planner yet.
 
 ## Next
 
-1. **Solis executor: the part without HA code is done** (`wattplan.executors.solis`).
+1. **Solis executor: the part without HA code is done** (`wattplan.executors.solax_modbus_solis`).
    - Nothing about a particular inverter is hard-coded. Firmware features are
      detected from which SolaX Modbus keys exist (every entity's unique id is
      `{hub}_{key}`, so renamed entities still match): the number of windows,

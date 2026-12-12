@@ -1,6 +1,7 @@
 """Drive a Solis hybrid inverter through wills106's SolaX Modbus integration.
 
-This is the half of the Solis executor with no Home Assistant code:
+Named for the integration (domain ``solax_modbus``) and its Solis plugin,
+whose entity keys this uses. This is the half with no Home Assistant code:
 
 1. ``SolisFeatures.detect`` works out what this inverter supports from the
    SolaX Modbus entity keys that exist (each entity's unique id ends in its key).
@@ -8,8 +9,11 @@ This is the half of the Solis executor with no Home Assistant code:
    settings the inverter should have now.
 3. ``writes`` turns those settings into writes, keyed by SolaX Modbus key.
 
-The HA integration only maps keys to entities, skips writes that would change
-nothing, and calls ``decide`` every minute or so.
+4. ``entity_keys`` and ``pending`` help the HA side map keys to entities and
+   skip writes that would change nothing.
+
+The HA integration only reads and writes entities and calls these every
+minute or so.
 
 The executor keeps timed window 1 covering the current slot and clears every
 other window. Firmware without a timed-charge target (anything but FB00) runs
@@ -28,7 +32,7 @@ stop the battery discharging while the home runs from the grid.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
 from typing import Literal
@@ -235,6 +239,75 @@ def writes(settings: SolisSettings, features: SolisFeatures) -> list[Write]:
     return out
 
 
+def entity_keys(unique_ids: Iterable[str], hub_name: str) -> dict[str, str]:
+    """Map each SolaX Modbus key to its entity's unique id, for one hub.
+
+    SolaX Modbus gives every entity the unique id ``<hub name>_<key>`` (some
+    older entities use a dot), so this survives entities being renamed.
+    """
+    out: dict[str, str] = {}
+    for unique_id in unique_ids:
+        for separator in ("_", "."):
+            prefix = hub_name + separator
+            if unique_id.startswith(prefix):
+                out.setdefault(unique_id[len(prefix) :], unique_id)
+    return out
+
+
+def pending(
+    wanted: Iterable[Write], current: Mapping[str, object], *, force: bool = False
+) -> list[Write]:
+    """The writes that would change something, given current values by key.
+
+    A value that is unknown counts as different. Window times are only held
+    in Home Assistant until an update button sends them, so a button is
+    pressed only when a window it sends has changed. ``force`` keeps every
+    write, for the first run after starting.
+    """
+    wanted = list(wanted)
+    if force:
+        return wanted
+    changed = {w.key for w in wanted if w.platform != "button" and _differs(w, current.get(w.key))}
+    out = []
+    for w in wanted:
+        if w.platform == "button":
+            if changed & set(_sent_by(w.key)):
+                out.append(w)
+        elif w.key in changed:
+            out.append(w)
+    return out
+
+
+def _differs(write: Write, value: object) -> bool:
+    if value is None:
+        return True
+    if write.platform == "number":
+        try:
+            return abs(float(value) - float(write.value)) > 0.05  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return True
+    return value != write.value
+
+
+def _sent_by(button: str) -> list[str]:
+    """The window time keys an update button sends to the inverter."""
+    base, _, n = button.rpartition("_")
+    if not n.isdigit():
+        base, n = button, ""
+    suffix = f"_{n}" if n else ""
+    kinds = {
+        "update_charge_times": ["charge"],
+        "update_discharge_times": ["discharge"],
+        "update_charge_discharge_times": ["charge", "discharge"],
+    }.get(base, [])
+    return [
+        f"timed_{kind}_{edge}_{unit}{suffix}"
+        for kind in kinds
+        for edge in ("start", "end")
+        for unit in ("hours", "minutes")
+    ]
+
+
 def _window(action: BatteryAction, zone: ZoneInfo) -> tuple[time, time]:
     """The slot in local time. Solis windows can't run to midnight, so end at 23:59."""
     start = action.start.astimezone(zone)
@@ -286,5 +359,7 @@ __all__ = [
     "SolisState",
     "Write",
     "decide",
+    "entity_keys",
+    "pending",
     "writes",
 ]
