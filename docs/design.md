@@ -130,7 +130,7 @@ harness against fake SolaX Modbus, Octopus Energy and meter entities.
 
 ## Next
 
-1. **Install** v0.1.0 through HACS as a custom repository.
+1. **Install** the latest release through HACS as a custom repository.
 2. **First run on the user's inverter**, control off: check entity
    detection and the plan, then turn control on. Confirm that HOLD (a 0 A
    timed charge window) stops discharge.

@@ -1,6 +1,6 @@
 [project]
 name = "wattplan"
-version = "0.1.0"
+version = "0.1.1"
 description = "Plans home energy (battery, solar, EV, heat) and leaves control to executors"
 authors = [
     { name = "Sandbox6168", email = "2820492+Sandbox6168@users.noreply.github.com" }

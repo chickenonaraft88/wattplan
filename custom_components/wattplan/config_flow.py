@@ -27,15 +27,16 @@ from .solax_modbus_solis import hub_keys
 SOLAX_DOMAIN = "solax_modbus"
 
 
-def _schema() -> vol.Schema:
+def _schema(hubs: list[selector.SelectOptionDict]) -> vol.Schema:
+    # A dropdown rather than ConfigEntrySelector: the frontend can't start a form whose
+    # required field is a config entry selector, and shows it empty.
+    hub = selector.SelectSelector(selector.SelectSelectorConfig(options=hubs))
     rates = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="event", integration="octopus_energy", multiple=True)
     )
     return vol.Schema(
         {
-            vol.Required(CONF_SOLAX_ENTRY): selector.ConfigEntrySelector(
-                selector.ConfigEntrySelectorConfig(integration=SOLAX_DOMAIN)
-            ),
+            vol.Required(CONF_SOLAX_ENTRY, default=hubs[0]["value"]): hub,
             vol.Required(CONF_CAPACITY_KWH): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=0.5, max=200, step=0.1, unit_of_measurement="kWh", mode="box"
@@ -69,6 +70,12 @@ class WattplanConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        hubs = [
+            selector.SelectOptionDict(value=entry.entry_id, label=entry.title)
+            for entry in self.hass.config_entries.async_entries(SOLAX_DOMAIN)
+        ]
+        if not hubs:
+            return self.async_abort(reason="no_solax_modbus")
         errors: dict[str, str] = {}
         if user_input is not None:
             entry_id = user_input[CONF_SOLAX_ENTRY]
@@ -82,6 +89,6 @@ class WattplanConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title=solax.title, data=user_input)
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(_schema(), user_input or {}),
+            data_schema=self.add_suggested_values_to_schema(_schema(hubs), user_input or {}),
             errors=errors,
         )

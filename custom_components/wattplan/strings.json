@@ -30,7 +30,8 @@
       "no_timed_charge": "This SolaX Modbus hub has no timed charge controls, so wattplan can't drive it."
     },
     "abort": {
-      "already_configured": "wattplan is already set up for this inverter."
+      "already_configured": "wattplan is already set up for this inverter.",
+      "no_solax_modbus": "Set up the SolaX Modbus integration for your inverter first."
     }
   },
   "entity": {

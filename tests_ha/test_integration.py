@@ -230,6 +230,12 @@ async def test_config_flow_refuses_a_hub_without_timed_charge(hass):
     assert result["title"] == "Solis"
 
 
+async def test_config_flow_needs_a_solax_modbus_hub(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "abort"
+    assert result["reason"] == "no_solax_modbus"
+
+
 async def test_control_lets_go_of_an_out_of_date_plan(hass, setup, freezer):
     entry, calls = setup
     await hass.services.async_call(
